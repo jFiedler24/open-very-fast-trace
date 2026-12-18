@@ -571,7 +571,7 @@ fn extract_reqif_from_zip(bytes: &[u8]) -> Result<String> {
         .context("Not a valid ReqIFz ZIP archive")?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
-        let name = entry.name().to_lowercase();
+        let name = entry.name()?.to_lowercase();
         if entry.is_file() && (name.ends_with(".reqif") || name.ends_with(".rif")) {
             let mut xml = String::new();
             std::io::Read::read_to_string(&mut entry, &mut xml)
