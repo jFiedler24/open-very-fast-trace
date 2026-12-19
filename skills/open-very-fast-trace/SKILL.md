@@ -263,6 +263,7 @@ Use the platform credential store.
 - `:needs:` is the OVFT coverage contract. `:links:` and configured link fields create trace edges.
 - Standard/custom need types, metadata, statuses, need parts, `needextend`, local `needimport`, versioned `needs.json`, prefixes, and namespaces are handled by the Rust importer in CLI and WASM.
 - Configure custom bare directives with `sphinx_types = ["req", "spec", "impl", "test", "safety"]` and link fields with `sphinx_link_types = ["links", "satisfies", "verifies"]`. Qualified `need:<type>` directives work without registration; a bare custom directive with `:id:` is also detected.
+- For incoming fields such as S-CORE `satisfied_by`, list the field in both `sphinx_link_types` and `sphinx_reverse_link_types`; the target then covers the declaring need. Use specification `exclude_patterns` such as `**/fixtures/**` to omit generated documents and test fixtures.
 - Imported files resolve relative to the containing document. Mirror remote imports locally for native tracing. `_build` is excluded to prevent duplicate generated needs.
 - `cargo ovft`, `cargo ovft --check`, `-f text`, `--mermaid`, and the HTML report use the normal commands. VS Code discovers `.rst`, MyST, and JSON and provides hover, navigation, CodeLens, diagnostics, tree, and reports through the same WASM core.
 

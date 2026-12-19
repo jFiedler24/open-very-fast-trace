@@ -13,6 +13,7 @@ export interface OvftConfig {
   artifact_types: string[];
   sphinx_types: string[];
   sphinx_link_types: string[];
+  sphinx_reverse_link_types: string[];
   verbose: boolean;
   output_dir: string;
 }
@@ -38,6 +39,7 @@ const DEFAULT_CONFIG: OvftConfig = {
     "links", "blocks", "depends", "parent_needs", "tests", "verifies",
     "implements", "covers", "satisfies",
   ],
+  sphinx_reverse_link_types: [],
   verbose: false,
   output_dir: "target",
 };
@@ -128,6 +130,7 @@ export async function loadOvftConfig(): Promise<OvftConfig> {
         artifact_types: asStringArray(parsed.artifact_types) ?? DEFAULT_CONFIG.artifact_types,
         sphinx_types: asStringArray(parsed.sphinx_types) ?? DEFAULT_CONFIG.sphinx_types,
         sphinx_link_types: asStringArray(parsed.sphinx_link_types) ?? DEFAULT_CONFIG.sphinx_link_types,
+        sphinx_reverse_link_types: asStringArray(parsed.sphinx_reverse_link_types) ?? DEFAULT_CONFIG.sphinx_reverse_link_types,
         verbose: typeof parsed.verbose === "boolean" ? parsed.verbose : DEFAULT_CONFIG.verbose,
         output_dir: typeof parsed.output_dir === "string" ? parsed.output_dir : DEFAULT_CONFIG.output_dir,
       };

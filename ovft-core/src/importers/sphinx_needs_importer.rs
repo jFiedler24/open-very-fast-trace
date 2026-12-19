@@ -16,6 +16,8 @@ type Options = BTreeMap<String, String>;
 pub struct SphinxNeedsImporter {
     need_types: HashSet<String>,
     link_types: HashSet<String>,
+    reverse_link_types: HashSet<String>,
+    exclude_patterns: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -71,6 +73,12 @@ impl SphinxNeedsImporter {
                 .iter()
                 .map(|kind| kind.to_ascii_lowercase())
                 .collect(),
+            reverse_link_types: config
+                .sphinx_reverse_link_types
+                .iter()
+                .map(|kind| kind.to_ascii_lowercase())
+                .collect(),
+            exclude_patterns: config.exclude_patterns.clone(),
         }
     }
 
@@ -82,12 +90,31 @@ impl SphinxNeedsImporter {
         let mut documents = Vec::new();
         for entry in WalkDir::new(dir).into_iter().filter_map(|entry| entry.ok()) {
             let path = entry.path();
-            if !path.is_file() || is_excluded(path) || !is_sphinx_file(path) {
+            if !path.is_file() || self.is_excluded_path(path, dir) || !is_sphinx_file(path) {
                 continue;
             }
             documents.push((path.to_path_buf(), fs::read_to_string(path)?));
         }
         self.parse_documents(&documents)
+    }
+
+    fn is_excluded_path(&self, path: &Path, root: &Path) -> bool {
+        if is_excluded(path) {
+            return true;
+        }
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        let relative = relative.to_string_lossy();
+        let full = path.to_string_lossy();
+        self.exclude_patterns.iter().any(|pattern| {
+            glob::Pattern::new(pattern).is_ok_and(|pattern| {
+                pattern.matches(&relative)
+                    || pattern.matches(&full)
+                    || (path.file_name().is_some_and(|name| {
+                        !pattern.as_str().contains('/')
+                            && pattern.matches(name.to_string_lossy().as_ref())
+                    }))
+            })
+        })
     }
 
     pub fn import_from_file(&self, path: &Path) -> Result<Vec<SpecificationItem>> {
@@ -170,6 +197,7 @@ impl SphinxNeedsImporter {
         }
 
         self.apply_extensions(&mut parsed.needs, &parsed.extensions);
+        self.apply_reverse_links(&mut parsed.needs);
         parsed.needs.sort_by(|a, b| {
             a.path
                 .cmp(&b.path)
@@ -444,6 +472,24 @@ impl SphinxNeedsImporter {
         links
     }
 
+    fn option_links_for_types(&self, options: &Options, types: &HashSet<String>) -> Vec<String> {
+        let mut links = Vec::new();
+        for (name, value) in options {
+            if !types.contains(&name.to_ascii_lowercase()) {
+                continue;
+            }
+            links.extend(
+                split_list(value)
+                    .into_iter()
+                    .map(|target| clean_link_target(&target))
+                    .filter(|target| !target.is_empty()),
+            );
+        }
+        links.sort();
+        links.dedup();
+        links
+    }
+
     fn parse_json_import(
         &self,
         content: &str,
@@ -590,6 +636,54 @@ impl SphinxNeedsImporter {
                 parent.line,
             ) {
                 needs.push(part);
+            }
+        }
+    }
+
+    fn apply_reverse_links(&self, needs: &mut [NeedDraft]) {
+        if self.reverse_link_types.is_empty() {
+            return;
+        }
+        let mut id_index: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, need) in needs.iter().enumerate() {
+            id_index
+                .entry(need.original_id.to_lowercase())
+                .or_default()
+                .push(index);
+        }
+        let reverse_links: Vec<(usize, String)> = needs
+            .iter()
+            .enumerate()
+            .flat_map(|(index, need)| {
+                self.option_links_for_types(&need.options, &self.reverse_link_types)
+                    .into_iter()
+                    .map(move |target| (index, target))
+            })
+            .collect();
+
+        for (source_index, target) in reverse_links {
+            let candidates = id_index.get(&target.to_lowercase());
+            let Some(&[target_index]) = candidates.map(Vec::as_slice) else {
+                continue;
+            };
+            if target_index == source_index {
+                continue;
+            }
+            let placeholder = SpecificationItemId::new(String::new(), target, 0);
+            if let Some(position) = needs[source_index]
+                .item
+                .covers
+                .iter()
+                .position(|id| *id == placeholder)
+            {
+                needs[source_index].item.covers.remove(position);
+            } else {
+                continue;
+            }
+            let source_id = needs[source_index].original_id.clone();
+            let backlink = SpecificationItemId::new(String::new(), source_id, 0);
+            if !needs[target_index].item.covers.contains(&backlink) {
+                needs[target_index].item.covers.push(backlink);
             }
         }
     }
@@ -1221,6 +1315,55 @@ The system shall stop safely.
             .find(|item| item.id.name == "SUP_TEST_1")
             .unwrap();
         assert_eq!(test.covers[0].name, "SUP_REQ_1");
+    }
+
+    #[test]
+    fn reverses_configured_incoming_link_fields() {
+        let mut config = Config::empty();
+        config.sphinx_link_types.push("satisfied_by".to_string());
+        config
+            .sphinx_reverse_link_types
+            .push("satisfied_by".to_string());
+        let items = SphinxNeedsImporter::with_config(&config)
+            .parse_rst(
+                r#".. comp_req:: Component requirement
+   :id: REQ_1
+   :satisfied_by: COMP_1
+
+.. comp:: Component
+   :id: COMP_1
+"#,
+                Path::new("docs/score.rst"),
+            )
+            .unwrap();
+        let requirement = items.iter().find(|item| item.id.name == "REQ_1").unwrap();
+        let component = items.iter().find(|item| item.id.name == "COMP_1").unwrap();
+        assert!(requirement.covers.is_empty());
+        assert_eq!(component.covers[0].name, "REQ_1");
+    }
+
+    #[test]
+    fn honors_configured_spec_exclusions() {
+        let temp = tempfile::tempdir().unwrap();
+        let fixtures = temp.path().join("process/fixtures");
+        fs::create_dir_all(&fixtures).unwrap();
+        fs::write(
+            temp.path().join("process/real.rst"),
+            ".. std_req:: Real\n   :id: REAL_1\n",
+        )
+        .unwrap();
+        fs::write(
+            fixtures.join("duplicate.rst"),
+            ".. std_req:: Fixture\n   :id: FIXTURE_1\n",
+        )
+        .unwrap();
+        let mut config = Config::empty();
+        config.exclude_patterns = vec!["**/fixtures/**".to_string()];
+        let items = SphinxNeedsImporter::with_config(&config)
+            .import_from_directory(temp.path())
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id.name, "REAL_1");
     }
 
     #[test]
