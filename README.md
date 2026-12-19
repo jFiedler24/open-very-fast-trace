@@ -272,6 +272,28 @@ jobs:
         path: target/requirements_report.html
 ```
 
+## Sphinx-Needs without Python
+
+Use existing Sphinx-Needs reStructuredText and MyST Markdown files directly with Cargo, reports, and VS Code:
+
+```rst
+.. req:: Validate credentials
+   :id: REQ_LOGIN
+   :status: approved
+   :needs: impl, utest
+
+   The system shall validate user credentials.
+```
+
+```rust
+// [impl->REQ_LOGIN]
+fn validate_credentials() {}
+```
+
+Run `cargo ovft` or `cargo ovft --check` as usual. The importer supports standard and custom need directives, metadata and links, need parts, `needextend`, local `needimport`, and versioned `needs.json`. Original Sphinx IDs are aliases, so they work in source tags and editor navigation. The VS Code extension indexes `.rst`, MyST `.md`, and local `needs.json` through the same Rust core compiled to WASM.
+
+Configure custom directive and link names with `sphinx_types` and `sphinx_link_types` in `.ovft.toml`. See the [Sphinx-Needs workflow guide](docs/TRACING_GUIDE.md#sphinx-needs-rust-native-no-python) for imports, coverage semantics, and the boundary between native traceability and Sphinx rendering.
+
 ## 🎯 **OpenFastTrace Compatibility**
 
 Open Very Fast Trace is **fully compatible** with OpenFastTrace syntax:
@@ -299,7 +321,8 @@ Requirements content here.
 
 ### **File Support**
 - ✅ **Rust files** (`.rs`) - native tag parsing
-- ✅ **Markdown** (`.md`) - requirements documents  
+- ✅ **Markdown** (`.md`) - OFT and MyST requirements documents
+- ✅ **Sphinx-Needs** (`.rst`, MyST `.md`, `needs.json`) - native directives, links, imports, and extensions
 - ✅ **Architecture Description Language** (`.adl`)
 - ✅ **Architecture Template Language** (`.atl`)
 

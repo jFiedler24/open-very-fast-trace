@@ -1,7 +1,7 @@
 use crate::config::Config;
 use crate::core::Linker;
 use crate::core::{CoverageStatus, CoverageSummary, Defect, DefectType, LinkedSpecificationItem};
-use crate::importers::{MarkdownImporter, TagImporter};
+use crate::importers::{MarkdownImporter, SphinxNeedsImporter, TagImporter};
 use crate::Result;
 use std::collections::HashMap;
 use std::path::Path;
@@ -11,6 +11,7 @@ pub struct Tracer {
     config: Config,
     tag_importer: TagImporter,
     markdown_importer: MarkdownImporter,
+    sphinx_needs_importer: SphinxNeedsImporter,
 }
 
 impl Tracer {
@@ -19,6 +20,7 @@ impl Tracer {
         Self {
             tag_importer: TagImporter::new(),
             markdown_importer: MarkdownImporter::new(),
+            sphinx_needs_importer: SphinxNeedsImporter::with_config(&config),
             config,
         }
     }
@@ -38,6 +40,9 @@ impl Tracer {
         for spec_dir in &self.config.spec_dirs {
             let spec_items = self.markdown_importer.import_from_directory(spec_dir)?;
             items.extend(spec_items);
+            // [impl->req~sphinx-needs-source-import~1]
+            let sphinx_items = self.sphinx_needs_importer.import_from_directory(spec_dir)?;
+            items.extend(sphinx_items);
         }
 
         // 2. Link items together

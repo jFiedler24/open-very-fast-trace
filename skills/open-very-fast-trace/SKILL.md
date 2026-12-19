@@ -1,6 +1,6 @@
 ---
 name: open-very-fast-trace
-description: Requirements traceability for Rust projects with Open Very Fast Trace (OVFT) — tag code with [impl->req~…~1] links, write OFT-style markdown specs, generate coverage reports, gate CI with cargo ovft --check, and link customer requirements (creq) to derived requirements (feat/req/dsn/impl/utest). Use when a project uses ovft-core, cargo-ovft, .ovft.toml, or asks for requirements tracing, coverage reports, or customer-requirement trace links.
+description: Requirements traceability for Rust projects with Open Very Fast Trace (OVFT) — tag code with [impl->req~…~1] links, write OFT-style Markdown or trace Sphinx-Needs reST/MyST without Python, generate coverage reports, gate CI with cargo ovft --check, and use the VS Code workflow. Use when a project uses ovft-core, cargo-ovft, .ovft.toml, Sphinx-Needs, or asks for requirements tracing and coverage reports.
 ---
 
 # Open Very Fast Trace (OVFT)
@@ -26,7 +26,7 @@ cargo install cargo-ovft        # CLI for reports and CI
 
 ```toml
 source_dirs   = ["src"]                    # scanned for tags
-spec_dirs     = ["docs/requirements"]      # markdown spec items
+spec_dirs     = ["docs/requirements"]      # OFT Markdown, Sphinx-Needs reST/MyST, needs.json
 source_patterns = ["*.rs"]
 artifact_types = ["creq", "feat", "req", "arch", "dsn",
                   "impl", "utest", "itest", "stest"]
@@ -219,6 +219,54 @@ Rules: the backtick ID line must stand alone; inline mentions like
 (`## req~validate-credentials~1`), set `**Title:**` explicitly — reports,
 release notes and the VS Code tree lead with the title and show the ID as
 a badge.
+
+## Sphinx-Needs workflow (no Python)
+
+Use existing Sphinx-Needs `.rst` and MyST `.md` files directly. Do not convert them to OFT Markdown and do not run Sphinx just to produce OVFT reports. `spec_dirs` also accepts local `needs.json` files.
+
+```rst
+.. feat:: User login
+   :id: FEAT_LOGIN
+   :status: approved
+   :needs: req
+
+.. req:: Validate credentials
+   :id: REQ_LOGIN
+   :links: FEAT_LOGIN
+   :needs: impl, utest
+   :tags: security;authentication
+
+   The system shall validate user credentials.
+```
+
+```rust
+// [impl->REQ_LOGIN]
+fn validate_credentials() {}
+
+// [utest->REQ_LOGIN]
+#[test]
+fn rejects_invalid_credentials() {}
+```
+
+MyST uses the same fields:
+
+````markdown
+```{spec} Credential validation design
+:id: SPEC_LOGIN
+:links: REQ_LOGIN
+
+Use the platform credential store.
+```
+````
+
+- `REQ_LOGIN` remains an alias of canonical `req~REQ_LOGIN~1`; source tags and VS Code navigation can use either ID.
+- `:needs:` is the OVFT coverage contract. `:links:` and configured link fields create trace edges.
+- Standard/custom need types, metadata, statuses, need parts, `needextend`, local `needimport`, versioned `needs.json`, prefixes, and namespaces are handled by the Rust importer in CLI and WASM.
+- Configure custom bare directives with `sphinx_types = ["req", "spec", "impl", "test", "safety"]` and link fields with `sphinx_link_types = ["links", "satisfies", "verifies"]`. Qualified `need:<type>` directives work without registration; a bare custom directive with `:id:` is also detected.
+- Imported files resolve relative to the containing document. Mirror remote imports locally for native tracing. `_build` is excluded to prevent duplicate generated needs.
+- `cargo ovft`, `cargo ovft --check`, `-f text`, `--mermaid`, and the HTML report use the normal commands. VS Code discovers `.rst`, MyST, and JSON and provides hover, navigation, CodeLens, diagnostics, tree, and reports through the same WASM core.
+
+OVFT preserves presentation options but does not execute Python/Jinja dynamic functions, templates, services, `needtable`, `needflow`, `needgantt`, or `needuml`. Use OVFT reports/graphs for native traceability; run Sphinx separately only when rendered Sphinx documentation is needed.
 
 ## Defects and how to fix them
 

@@ -17,6 +17,7 @@
   ],
   "activationEvents": [
     "workspaceContains:**/*.md",
+    "workspaceContains:**/*.rst",
     "workspaceContains:**/*.rs"
   ],
   "main": "./out/extension.js",
@@ -159,9 +160,11 @@
         "ovft.specFilePatterns": {
           "type": "array",
           "default": [
-            "**/*.md"
+            "**/*.md",
+            "**/*.rst",
+            "**/needs.json"
           ],
-          "description": "Glob patterns for requirement specification files (markdown)"
+          "description": "Glob patterns for OVFT Markdown, Sphinx-Needs reStructuredText/MyST, and needs.json specification files"
         },
         "ovft.tagFilePatterns": {
           "type": "array",
@@ -190,7 +193,8 @@
             "**/node_modules/**",
             "**/.git/**",
             "**/out/**",
-            "**/dist/**"
+            "**/dist/**",
+            "**/_build/**"
           ],
           "description": "Glob patterns for files/directories to exclude"
         },

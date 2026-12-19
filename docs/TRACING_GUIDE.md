@@ -345,6 +345,82 @@ Canonical IDs of imported items derive from the stable ReqIF identifier (kept as
 
 ---
 
+## Sphinx-Needs (Rust-native, no Python)
+
+OVFT reads Sphinx-Needs source documents directly. Keep the existing `.rst` or MyST `.md` files as the source of truth; a Sphinx build is not required for `cargo ovft`, `cargo ovft --check`, HTML/text/Mermaid reports, or the VS Code extension.
+
+```rst
+.. feat:: User login
+   :id: FEAT_LOGIN
+   :status: approved
+   :needs: req
+
+.. req:: Validate credentials
+   :id: REQ_LOGIN
+   :links: FEAT_LOGIN
+   :needs: impl, utest
+   :tags: security;authentication
+
+   The system shall validate user credentials.
+```
+
+```rust
+// Sphinx-Needs IDs work as aliases in normal OVFT source tags:
+// [impl->REQ_LOGIN]
+fn validate_credentials() {}
+
+// [utest->REQ_LOGIN]
+#[test]
+fn rejects_invalid_credentials() {}
+```
+
+MyST directives use the same options:
+
+````markdown
+```{spec} Credential validation design
+:id: SPEC_LOGIN
+:status: approved
+:links: REQ_LOGIN
+
+Use the platform credential store.
+```
+````
+
+The canonical OVFT ID of `REQ_001` in a `req` directive is `req~REQ_001~1`; the original `REQ_001` remains an alias, so reports show both and source tags can use either form. Namespaced IDs such as `supplier::REQ_001` are also accepted as aliases. Needs without an explicit ID receive a deterministic title-based ID. `title_from_content`, `delete`, custom options, tags, statuses, need parts, and all configured link options are preserved. Sphinx statuses are retained in `sphinx_status`; OVFT maps them to its four status policies (`open` is `proposed`, while unknown implemented/closed-style statuses default to `approved`).
+
+`:needs:` is the OVFT coverage contract inside a Sphinx-Needs directive. Sphinx `:links:` and other configured link options create trace edges. Presentation options such as `layout`, `style`, `collapse`, and `hide` are preserved as attributes.
+
+### Configuration and custom types
+
+```toml
+spec_dirs = ["docs"]
+
+# Include the built-in names you use plus project-specific directives.
+sphinx_types = ["req", "spec", "impl", "test", "feature", "safety"]
+sphinx_link_types = ["links", "blocks", "parent_needs", "satisfies", "verifies"]
+```
+
+Qualified directives such as `.. need:safety::` and `{need:safety}` always work. A bare custom directive is recognized when its name is in `sphinx_types` or it has an explicit `:id:`. Options ending in `_needs` or `_links` are treated as link fields automatically. Add custom artifact types to `artifact_types` as usual when they participate in `:needs:` coverage.
+
+### needextend and needimport
+
+`needextend` supports replacement (`:status:`), append (`:+tags:`), and removal (`:-links:`), including `extend_priority`. Selectors can be need IDs, `<need-id>`, `c.this_doc()`, common `and`/`or` combinations, field comparisons, and membership tests such as `"safety" in tags`. Filters are evaluated by the Rust importer against the needs as written.
+
+Local `needimport` and standalone `needs.json` files support `current_version`/version selection, `ids`, `filter`, `id_prefix`, `namespace`, additional tags, internal prefixed links, and stated parts:
+
+```rst
+.. needimport:: supplier/needs.json
+   :version: 2.0
+   :namespace: SUP
+   :tags: external
+```
+
+Imported paths resolve relative to the containing document. In VS Code the same virtual document set is passed to WASM, so local imports work there too. Mirror remote imports to a local JSON file for native tracing. `_build` directories are excluded to avoid importing generated JSON twice.
+
+OVFT does not execute Python, Jinja, dynamic functions, templates, Sphinx services, or rendering directives such as `needtable`, `needflow`, `needgantt`, and `needuml`. Their source options/content remain available as attributes, while OVFT's HTML report, trace graphs, Mermaid export, filters, and VS Code tree provide the native traceability views. Projects that need Sphinx-rendered documentation can still run Sphinx separately; OVFT does not replace that build.
+
+---
+
 ## Configuration (.ovft.toml)
 
 Ensure your config includes all artifact types used in your chains:
@@ -363,6 +439,6 @@ spec_dirs = ["docs/requirements"]
 source_dirs = ["src", "tests"]
 ```
 
-`spec_dirs` are scanned recursively for `.md` files. `source_dirs` are scanned recursively for source files matching `source_patterns`.
+`spec_dirs` are scanned recursively for OFT Markdown, Sphinx-Needs `.rst`/MyST documents, and `needs.json` files. `source_dirs` are scanned recursively for source files matching `source_patterns`.
 
 Status-based coverage and check policy are configured in the `[status]` section — see [Status-Aware Coverage](#status-aware-coverage).

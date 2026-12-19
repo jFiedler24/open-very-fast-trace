@@ -26,3 +26,6 @@ lsp-server = "0.10"
 lsp-types = "0.97"
 log = { workspace = true }
 regex = { workspace = true }
+
+[dev-dependencies]
+tempfile.workspace = true

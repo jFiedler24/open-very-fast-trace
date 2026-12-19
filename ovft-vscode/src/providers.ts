@@ -323,8 +323,9 @@ export class OvftHoverProvider implements vscode.HoverProvider {
 // Needs coverage link provider — makes needs types clickable hyperlinks
 // ---------------------------------------------------------------------------
 
-const NEEDS_LINE_RE = /^(\*?\*?Needs:\*?\*?)\s*(.+)$/i;
+const NEEDS_LINE_RE = /^(?:\*?\*?Needs:\*?\*?\s*(.+)|\s*:needs:\s*(.+))$/i;
 const SPEC_ID_LINE_RE = /`([a-zA-Z]+)~([a-zA-Z0-9._-]+)~(\d+)`/;
+const SPHINX_SPEC_ID_LINE_RE = /^\s*:id:\s*([A-Za-z0-9][A-Za-z0-9._:-]*)/;
 
 export class OvftNeedsLinkProvider implements vscode.DocumentLinkProvider {
   constructor(private traceEngine: TraceEngine) {}
@@ -333,7 +334,7 @@ export class OvftNeedsLinkProvider implements vscode.DocumentLinkProvider {
     document: vscode.TextDocument,
     _token: vscode.CancellationToken
   ): vscode.DocumentLink[] {
-    if (!/\.(md|markdown)$/i.test(document.fileName)) return [];
+    if (!/\.(md|markdown|rst)$/i.test(document.fileName)) return [];
 
     const links: vscode.DocumentLink[] = [];
     let currentSpecId: string | undefined;
@@ -345,10 +346,14 @@ export class OvftNeedsLinkProvider implements vscode.DocumentLinkProvider {
       if (specMatch) {
         currentSpecId = `${specMatch[1]}~${specMatch[2]}~${specMatch[3]}`;
       }
+      const sphinxSpecMatch = SPHINX_SPEC_ID_LINE_RE.exec(lineText);
+      if (sphinxSpecMatch) {
+        currentSpecId = sphinxSpecMatch[1];
+      }
 
       const needsMatch = NEEDS_LINE_RE.exec(lineText);
       if (needsMatch && currentSpecId) {
-        const needsStr = needsMatch[2];
+        const needsStr = needsMatch[1] ?? needsMatch[2];
         const needTypes = needsStr.split(/,\s*/);
         let searchFrom = lineText.indexOf(needsStr);
 
@@ -427,7 +432,7 @@ export class OvftNeedsDecorationManager implements vscode.Disposable {
   }
 
   private updateDecorations(editor: vscode.TextEditor): void {
-    if (!/\.(md|markdown)$/i.test(editor.document.fileName)) {
+    if (!/\.(md|markdown|rst)$/i.test(editor.document.fileName)) {
       editor.setDecorations(this.coveredType, []);
       editor.setDecorations(this.uncoveredType, []);
       return;
@@ -445,6 +450,10 @@ export class OvftNeedsDecorationManager implements vscode.Disposable {
       if (specMatch) {
         currentSpecId = `${specMatch[1]}~${specMatch[2]}~${specMatch[3]}`;
       }
+      const sphinxSpecMatch = SPHINX_SPEC_ID_LINE_RE.exec(lineText);
+      if (sphinxSpecMatch) {
+        currentSpecId = sphinxSpecMatch[1];
+      }
 
       const needsMatch = NEEDS_LINE_RE.exec(lineText);
       if (needsMatch && currentSpecId) {
@@ -459,7 +468,7 @@ export class OvftNeedsDecorationManager implements vscode.Disposable {
           }
         }
 
-        const needsStr = needsMatch[2];
+        const needsStr = needsMatch[1] ?? needsMatch[2];
         const needTypes = needsStr.split(/,\s*/);
         let searchFrom = lineText.indexOf(needsStr);
 
