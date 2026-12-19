@@ -31,6 +31,7 @@ export interface TraceLinkedItem {
   title: string | null;
   description: string | null;
   aliases: string[];
+  tags: string[];
   needs: string[];
   covers: string[];
   depends: string[];

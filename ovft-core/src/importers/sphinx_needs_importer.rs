@@ -406,7 +406,15 @@ impl SphinxNeedsImporter {
             if is_metadata_option(name, &self.link_types) {
                 continue;
             }
-            builder = builder.attribute(name.clone(), value.clone());
+            let value = if name == "version" {
+                value
+                    .parse::<u32>()
+                    .map(|version| version.to_string())
+                    .unwrap_or_else(|_| value.clone())
+            } else {
+                value.clone()
+            };
+            builder = builder.attribute(name.clone(), value);
         }
         for target in self.option_links(&options) {
             builder = builder.covers(SpecificationItemId::new(String::new(), target, 0));
@@ -813,6 +821,16 @@ fn matches_filter(need: &NeedDraft, filter: &str, source_path: &Path) -> bool {
         return need.path == source_path && matches_filter(need, rest, source_path);
     }
 
+    let none_re = Regex::new(r#"^\s*([A-Za-z_][A-Za-z0-9_]*)\s+is\s+(not\s+)?None\s*$"#).unwrap();
+    if let Some(captures) = none_re.captures(expression) {
+        let present = !need_field(need, captures.get(1).unwrap().as_str()).is_empty();
+        return if captures.get(2).is_some() {
+            present
+        } else {
+            !present
+        };
+    }
+
     let comparison_re = Regex::new(
         r#"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=|>=|<=|>|<)\s*[\"']?([^\"']+?)[\"']?\s*$"#,
     )
@@ -840,15 +858,23 @@ fn matches_filter(need: &NeedDraft, filter: &str, source_path: &Path) -> bool {
         };
     }
 
-    let contains_re = Regex::new(r#"^\s*[\"']([^\"']+)[\"']\s+in\s+(tags|links)\s*$"#).unwrap();
+    let contains_re =
+        Regex::new(r#"^\s*[\"']([^\"']+)[\"']\s+(not\s+)?in\s+([A-Za-z_][A-Za-z0-9_]*)\s*$"#)
+            .unwrap();
     if let Some(captures) = contains_re.captures(expression) {
         let expected = captures.get(1).unwrap().as_str();
-        let values = split_list(
-            need.options
-                .get(captures.get(2).unwrap().as_str())
-                .map_or("", String::as_str),
-        );
-        return values.iter().any(|value| value == expected);
+        let field = captures.get(3).unwrap().as_str();
+        let contained = if matches!(field, "tags" | "links") {
+            let values = split_list(need.options.get(field).map_or("", String::as_str));
+            values.iter().any(|value| value == expected)
+        } else {
+            need_field(need, field).contains(expected)
+        };
+        return if captures.get(2).is_some() {
+            !contained
+        } else {
+            contained
+        };
     }
     if expression == "is_external" || expression == "is_imported" {
         return need
@@ -866,6 +892,11 @@ fn need_field(need: &NeedDraft, field: &str) -> String {
         "title" => need.title.clone(),
         "status" => need.options.get("status").cloned().unwrap_or_default(),
         "docname" => need.path.to_string_lossy().to_string(),
+        "is_external" | "is_imported" => need
+            .options
+            .get(field)
+            .cloned()
+            .unwrap_or_else(|| "False".to_string()),
         _ => need.options.get(field).cloned().unwrap_or_default(),
     }
 }
@@ -928,11 +959,13 @@ fn parse_rst_body(lines: &[&str], directive_indent: usize) -> (Options, Vec<Stri
     let mut body = Vec::new();
     let mut in_options = true;
     let mut last_option: Option<String> = None;
+    let mut option_indent = None;
 
     for line in lines {
         if in_options {
             if let Some(captures) = option_re.captures(line) {
                 let name = captures.get(1).unwrap().as_str().to_ascii_lowercase();
+                option_indent.get_or_insert(indentation(line));
                 let value = captures.get(2).map_or("", |value| value.as_str()).trim();
                 options.insert(name.clone(), value.to_string());
                 last_option = Some(name);
@@ -957,9 +990,15 @@ fn parse_rst_body(lines: &[&str], directive_indent: usize) -> (Options, Vec<Stri
             }
             in_options = false;
         }
-        body.push(strip_indent(line, directive_indent + 3));
+        body.push((*line).to_string());
     }
-    (options, trim_blank_lines(body))
+    (
+        options,
+        dedent_lines(
+            trim_blank_lines(body),
+            option_indent.unwrap_or(directive_indent + 3),
+        ),
+    )
 }
 
 fn parse_myst_body(lines: &[&str]) -> (Options, Vec<String>) {
@@ -1029,6 +1068,13 @@ fn trim_blank_lines(lines: Vec<String>) -> Vec<String> {
         end -= 1;
     }
     lines[start..end].to_vec()
+}
+
+fn dedent_lines(lines: Vec<String>, amount: usize) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| strip_indent(line, amount))
+        .collect()
 }
 
 fn strip_indent(line: &str, amount: usize) -> String {
@@ -1364,6 +1410,52 @@ The system shall stop safely.
             .unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id.name, "REAL_1");
+    }
+
+    #[test]
+    fn matches_score_filters_and_normalizes_content_and_version() {
+        let items = SphinxNeedsImporter::new()
+            .parse_rst(
+                r#".. aou_req:: Score requirement
+    :id: aou_req__score_1
+    :version: 01
+
+    First content line.
+    Second content line.
+
+.. needextend:: c.this_doc() and docname is not None and is_external == False and "__score_" in id
+    :+tags: score
+"#,
+                Path::new("docs/score.rst"),
+            )
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        let item = &items[0];
+        assert_eq!(
+            item.description.as_deref(),
+            Some("First content line.\nSecond content line.")
+        );
+        assert_eq!(item.tags, vec!["score"]);
+        assert!(item
+            .attributes
+            .contains(&("version".to_string(), "1".to_string())));
+        assert!(item
+            .attributes
+            .contains(&("modifications".to_string(), "1".to_string())));
+    }
+
+    #[test]
+    fn preserves_content_indent_relative_to_option_block() {
+        let items = SphinxNeedsImporter::new()
+            .parse_rst(
+                ".. req:: Indented\n   :id: REQ_INDENT\n\n    First line.\n    Second line.\n",
+                Path::new("docs/indent.rst"),
+            )
+            .unwrap();
+        assert_eq!(
+            items[0].description.as_deref(),
+            Some("First line.\n Second line.")
+        );
     }
 
     #[test]
