@@ -397,10 +397,14 @@ spec_dirs = ["docs"]
 
 # Include the built-in names you use plus project-specific directives.
 sphinx_types = ["req", "spec", "impl", "test", "feature", "safety"]
-sphinx_link_types = ["links", "blocks", "parent_needs", "satisfies", "verifies"]
+sphinx_link_types = ["links", "blocks", "parent_needs", "satisfies", "verifies", "satisfied_by"]
+sphinx_reverse_link_types = ["satisfied_by"]
+exclude_patterns = ["target/**", "_build/**", "**/fixtures/**"]
 ```
 
 Qualified directives such as `.. need:safety::` and `{need:safety}` always work. A bare custom directive is recognized when its name is in `sphinx_types` or it has an explicit `:id:`. Options ending in `_needs` or `_links` are treated as link fields automatically. Add custom artifact types to `artifact_types` as usual when they participate in `:needs:` coverage.
+
+Fields in `sphinx_reverse_link_types` point from the declared need to its covering item. For example, S-CORE `:satisfied_by: COMP_1` on `REQ_1` becomes `COMP_1 → REQ_1`; typical reverse fields also include `approved_by`, `supported_by`, and `mitigated_by`. List these fields in both Sphinx link settings. Specification `exclude_patterns` are matched relative to each specification root and against the full path, so generated files and test fixtures can be excluded from tracing.
 
 ### needextend and needimport
 

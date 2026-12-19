@@ -64,7 +64,7 @@ Examples: `req~user-auth~1`, `dsn~login-module~2`, `impl~validate~1`
 
 Hover `REQ_LOGIN`, use **Follow Requirement**, **Find Coverage**, or open **OVFT: Show Trace Report**. Source tags can use the Sphinx ID directly: `// [impl->REQ_LOGIN]`. MyST `{req}`/`{need:req}` fences and local `needs.json`/`needimport` documents follow the same workflow.
 
-Set `sphinx_types` and `sphinx_link_types` in `.ovft.toml` for project-specific directive and link names. The extension reports trace defects and renders the OVFT report; Python/Jinja dynamic functions and Sphinx presentation directives are not executed.
+Set `sphinx_types` and `sphinx_link_types` in `.ovft.toml` for project-specific directive and link names. For incoming fields such as S-CORE `satisfied_by`, also use `sphinx_reverse_link_types`. The extension reports trace defects and renders the OVFT report; Python/Jinja dynamic functions and Sphinx presentation directives are not executed.
 
 ## Configuration
 

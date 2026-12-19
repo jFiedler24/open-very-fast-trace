@@ -148,6 +148,9 @@ pub struct Config {
     /// Sphinx-Needs options that contain outgoing need links
     #[serde(default = "default_sphinx_link_types")]
     pub sphinx_link_types: Vec<String>,
+    /// Link options whose target covers the need declaring the option
+    #[serde(default)]
+    pub sphinx_reverse_link_types: Vec<String>,
     /// Status-based coverage counting and check policy
     #[serde(default)]
     pub status: StatusConfig,
@@ -203,6 +206,7 @@ impl Default for Config {
             release_note_types: crate::release_notes::default_release_note_types(),
             sphinx_types: default_sphinx_types(),
             sphinx_link_types: default_sphinx_link_types(),
+            sphinx_reverse_link_types: Vec::new(),
             status: StatusConfig::default(),
         }
     }
@@ -234,6 +238,7 @@ impl Config {
             release_note_types: crate::release_notes::default_release_note_types(),
             sphinx_types: default_sphinx_types(),
             sphinx_link_types: default_sphinx_link_types(),
+            sphinx_reverse_link_types: Vec::new(),
             status: StatusConfig::default(),
         }
     }
