@@ -55,6 +55,8 @@ pub struct JsLinkedItem {
     pub description: Option<String>,
     pub aliases: Vec<String>,
     #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
     pub attributes: Vec<(String, String)>,
     #[serde(default = "default_item_status")]
     pub status: String,
@@ -115,6 +117,7 @@ fn to_js_linked_item(item: &LinkedSpecificationItem) -> JsLinkedItem {
         title: item.item.title.clone(),
         description: item.item.description.clone(),
         aliases: item.item.aliases.clone(),
+        tags: item.item.tags.clone(),
         attributes: item.item.attributes.clone(),
         status: item.item.status.to_string(),
         needs: item.item.needs.clone(),
@@ -472,7 +475,8 @@ fn reconstruct_trace_result(js: &JsTraceResult) -> TraceResult {
 
             let mut builder = SpecificationItem::builder(id)
                 .needs_multiple(ji.needs.clone())
-                .aliases(ji.aliases.clone());
+                .aliases(ji.aliases.clone())
+                .tags(ji.tags.clone());
             if let Some(ref t) = ji.title {
                 builder = builder.title(t.clone());
             }
