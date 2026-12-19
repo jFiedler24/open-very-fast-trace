@@ -101,6 +101,26 @@ mod status_check_map_serde {
     }
 }
 
+pub(crate) fn default_sphinx_types() -> Vec<String> {
+    [
+        "req", "requirement", "spec", "impl", "implementation", "test", "need",
+        "feat", "feature", "story", "arch", "dsn", "utest", "itest", "stest",
+    ]
+    .iter()
+    .map(|value| (*value).to_string())
+    .collect()
+}
+
+pub(crate) fn default_sphinx_link_types() -> Vec<String> {
+    [
+        "links", "blocks", "depends", "parent_needs", "tests", "verifies",
+        "implements", "covers", "satisfies",
+    ]
+    .iter()
+    .map(|value| (*value).to_string())
+    .collect()
+}
+
 /// Configuration for the requirements tracing process
 /// [impl->dsn~configuration-system~1]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +142,12 @@ pub struct Config {
     /// Artifact types included in release notes (cargo ovft release-notes)
     #[serde(default = "crate::release_notes::default_release_note_types")]
     pub release_note_types: Vec<String>,
+    /// Sphinx-Needs directive names treated as need types
+    #[serde(default = "default_sphinx_types")]
+    pub sphinx_types: Vec<String>,
+    /// Sphinx-Needs options that contain outgoing need links
+    #[serde(default = "default_sphinx_link_types")]
+    pub sphinx_link_types: Vec<String>,
     /// Status-based coverage counting and check policy
     #[serde(default)]
     pub status: StatusConfig,
@@ -175,6 +201,8 @@ impl Default for Config {
             verbose: false,
             output_dir: Some(PathBuf::from("target")),
             release_note_types: crate::release_notes::default_release_note_types(),
+            sphinx_types: default_sphinx_types(),
+            sphinx_link_types: default_sphinx_link_types(),
             status: StatusConfig::default(),
         }
     }
@@ -204,6 +232,8 @@ impl Config {
             verbose: false,
             output_dir: Some(PathBuf::from("target")),
             release_note_types: crate::release_notes::default_release_note_types(),
+            sphinx_types: default_sphinx_types(),
+            sphinx_link_types: default_sphinx_link_types(),
             status: StatusConfig::default(),
         }
     }

@@ -134,7 +134,7 @@ impl Linker {
             let covers = item.item.covers.clone();
             let covering_artifact_type = item.item.id.artifact_type.clone();
             for covered_id in &covers {
-                let link_status = self.determine_link_status(&covering_artifact_type, covered_id, items_by_id);
+                let link_status = self.determine_link_status(&item.item, &covering_artifact_type, covered_id, items_by_id);
                 item.add_outgoing_link(covered_id.clone(), link_status);
             }
         }
@@ -157,19 +157,26 @@ impl Linker {
     /// Determine the status of an outgoing link
     fn determine_link_status(
         &self,
+        covering_item: &SpecificationItem,
         covering_artifact_type: &str,
         covered_id: &SpecificationItemId,
         items_by_id: &HashMap<SpecificationItemId, SpecificationItem>,
     ) -> LinkStatus {
         match items_by_id.get(covered_id) {
             Some(covered_item) => {
-                // Check if coverage is requested for this specific artifact type
-                if covered_item.needs.is_empty()
-                    || !covered_item.needs.contains(&covering_artifact_type.to_string())
+                // Sphinx-Needs links are relationships even when no OVFT coverage
+                // contract is declared. Source tags still follow coverage semantics.
+                let sphinx_relation = [covering_item, covered_item].iter().all(|item| {
+                    item.attributes.iter().any(|(name, value)| {
+                        name == "sphinx_need" && value == "true"
+                    })
+                });
+                if covered_item.needs.contains(&covering_artifact_type.to_string())
+                    || (covered_item.needs.is_empty() && sphinx_relation)
                 {
-                    LinkStatus::Unwanted
-                } else {
                     LinkStatus::Covers
+                } else {
+                    LinkStatus::Unwanted
                 }
             }
             None => {
@@ -382,5 +389,23 @@ mod tests {
             .outgoing_links
             .iter()
             .any(|link| link.target_id == feat_id));
+    }
+
+    #[test]
+    fn sphinx_links_are_valid_without_a_coverage_contract() {
+        let target_id = SpecificationItemId::new("req".to_string(), "TARGET".to_string(), 1);
+        let source_id = SpecificationItemId::new("test".to_string(), "SOURCE".to_string(), 1);
+        let target = SpecificationItem::builder(target_id.clone())
+            .attribute("sphinx_need".to_string(), "true".to_string())
+            .build();
+        let source = SpecificationItem::builder(source_id)
+            .attribute("sphinx_need".to_string(), "true".to_string())
+            .covers(target_id)
+            .build();
+        let linked = Linker::new().link_items(vec![target, source]).unwrap();
+        assert!(matches!(
+            linked[1].outgoing_links[0].status,
+            LinkStatus::Covers
+        ));
     }
 }

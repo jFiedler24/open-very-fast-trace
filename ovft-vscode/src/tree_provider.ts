@@ -20,7 +20,7 @@ export class RequirementTreeItem extends vscode.TreeItem {
     public readonly hasChildren: boolean
   ) {
     super(
-      traceItem.id,
+      traceItem.aliases[0] ?? traceItem.id,
       hasChildren
         ? vscode.TreeItemCollapsibleState.Collapsed
         : vscode.TreeItemCollapsibleState.None

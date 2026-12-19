@@ -3,7 +3,7 @@ use ovft_core::{
     SpecificationItem, SpecificationItemId, TraceResult, Tracer,
 };
 use ovft_core::core::Linker;
-use ovft_core::importers::{MarkdownImporter, TagImporter};
+use ovft_core::importers::{MarkdownImporter, SphinxNeedsImporter, TagImporter};
 use ovft_core::reporters::HtmlReporter;
 use ovft_core::reqif::{export_reqif, import_reqif, render_imported_markdown};
 use serde::{Deserialize, Serialize};
@@ -224,50 +224,72 @@ fn to_js_trace_result(result: &TraceResult) -> JsTraceResult {
 /// `spec_files` and `source_files` are JSON arrays of `{path, content}`.
 #[wasm_bindgen]
 pub fn trace_from_contents(spec_files_json: &str, source_files_json: &str) -> std::result::Result<JsValue, JsValue> {
+    trace_from_contents_with_configuration(spec_files_json, source_files_json, Config::empty())
+}
+
+#[wasm_bindgen]
+pub fn trace_from_contents_with_config(
+    spec_files_json: &str,
+    source_files_json: &str,
+    config_json: &str,
+) -> std::result::Result<JsValue, JsValue> {
+    let config: Config = serde_json::from_str(config_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    trace_from_contents_with_configuration(spec_files_json, source_files_json, config)
+}
+
+fn trace_from_contents_with_configuration(
+    spec_files_json: &str,
+    source_files_json: &str,
+    config: Config,
+) -> std::result::Result<JsValue, JsValue> {
     let spec_files: Vec<JsFileContent> =
         serde_json::from_str(spec_files_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
     let source_files: Vec<JsFileContent> =
         serde_json::from_str(source_files_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
 
     let md_importer = MarkdownImporter::new();
+    let sphinx_importer = SphinxNeedsImporter::with_config(&config);
     let tag_importer = TagImporter::new();
-
     let mut items: Vec<SpecificationItem> = Vec::new();
 
-    // Parse spec files
     for file in &spec_files {
         let path = PathBuf::from(&file.path);
-        match md_importer.parse_markdown(&file.content, &path) {
-            Ok(file_items) => items.extend(file_items),
-            Err(e) => {
-                // Log but don't fail — partial results are still useful
-                web_sys_log(&format!("Warning: failed to parse {}: {}", file.path, e));
+        if path.extension().and_then(|value| value.to_str()).is_some_and(|value| {
+            value.eq_ignore_ascii_case("md") || value.eq_ignore_ascii_case("markdown")
+        }) {
+            match md_importer.parse_markdown(&file.content, &path) {
+                Ok(file_items) => items.extend(file_items),
+                Err(e) => web_sys_log(&format!("Warning: failed to parse {}: {}", file.path, e)),
             }
         }
     }
 
-    // Parse source files
+    let documents: Vec<(PathBuf, String)> = spec_files
+        .iter()
+        .map(|file| (PathBuf::from(&file.path), file.content.clone()))
+        .collect();
+    match sphinx_importer.parse_documents(&documents) {
+        Ok(file_items) => items.extend(file_items),
+        Err(e) => web_sys_log(&format!("Warning: failed to parse Sphinx-Needs documents: {}", e)),
+    }
+
     for file in &source_files {
         let path = PathBuf::from(&file.path);
         for (line_number, line) in file.content.lines().enumerate() {
             match tag_importer.parse_line(line, &path, line_number as u32 + 1) {
                 Ok(line_items) => items.extend(line_items),
-                Err(_) => {} // skip unparseable lines
+                Err(_) => {}
             }
         }
     }
 
-    // Link and analyze
     let linker = Linker::new();
     let linked_items = linker
         .link_items(items)
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    let config = Config::empty();
     let tracer = Tracer::new(config);
     let trace_result = tracer.analyze_trace(&linked_items);
     let js_result = to_js_trace_result(&trace_result);
-
     serde_wasm_bindgen::to_value(&js_result).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
@@ -352,21 +374,50 @@ pub fn export_reqif_from_trace(trace_result_json: &str) -> std::result::Result<S
 /// Render HTML report directly from file contents (convenience: combines trace + render).
 #[wasm_bindgen]
 pub fn trace_and_render_html(spec_files_json: &str, source_files_json: &str) -> std::result::Result<String, JsValue> {
+    trace_and_render_html_with_configuration(spec_files_json, source_files_json, Config::empty())
+}
+
+#[wasm_bindgen]
+pub fn trace_and_render_html_with_config(
+    spec_files_json: &str,
+    source_files_json: &str,
+    config_json: &str,
+) -> std::result::Result<String, JsValue> {
+    let config: Config = serde_json::from_str(config_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    trace_and_render_html_with_configuration(spec_files_json, source_files_json, config)
+}
+
+fn trace_and_render_html_with_configuration(
+    spec_files_json: &str,
+    source_files_json: &str,
+    config: Config,
+) -> std::result::Result<String, JsValue> {
     let spec_files: Vec<JsFileContent> =
         serde_json::from_str(spec_files_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
     let source_files: Vec<JsFileContent> =
         serde_json::from_str(source_files_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-
     let md_importer = MarkdownImporter::new();
+    let sphinx_importer = SphinxNeedsImporter::with_config(&config);
     let tag_importer = TagImporter::new();
-
     let mut items: Vec<SpecificationItem> = Vec::new();
 
     for file in &spec_files {
         let path = PathBuf::from(&file.path);
-        if let Ok(file_items) = md_importer.parse_markdown(&file.content, &path) {
-            items.extend(file_items);
+        if path.extension().and_then(|value| value.to_str()).is_some_and(|value| {
+            value.eq_ignore_ascii_case("md") || value.eq_ignore_ascii_case("markdown")
+        }) {
+            if let Ok(file_items) = md_importer.parse_markdown(&file.content, &path) {
+                items.extend(file_items);
+            }
         }
+    }
+
+    let documents: Vec<(PathBuf, String)> = spec_files
+        .iter()
+        .map(|file| (PathBuf::from(&file.path), file.content.clone()))
+        .collect();
+    if let Ok(file_items) = sphinx_importer.parse_documents(&documents) {
+        items.extend(file_items);
     }
 
     for file in &source_files {
@@ -382,12 +433,9 @@ pub fn trace_and_render_html(spec_files_json: &str, source_files_json: &str) -> 
     let linked_items = linker
         .link_items(items)
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    let config = Config::empty();
-    let tracer = Tracer::new(config);
+    let tracer = Tracer::new(config.clone());
     let trace_result = tracer.analyze_trace(&linked_items);
-
-    let reporter = HtmlReporter::new(&Config::empty());
+    let reporter = HtmlReporter::new(&config);
     reporter
         .render_report_html(&trace_result)
         .map_err(|e| JsValue::from_str(&e.to_string()))

@@ -1,6 +1,6 @@
 # OVFT Requirement Tracing — VS Code Extension
 
-Navigate between requirement specifications (in markdown) and their coverage tags (in source code) for [Open Very Fast Trace](https://github.com/open-very-fast-trace) projects.
+Navigate between OVFT Markdown or Sphinx-Needs specifications and their coverage tags in source code for [Open Very Fast Trace](https://github.com/open-very-fast-trace) projects. Sphinx-Needs tracing runs locally in the bundled Rust/WASM engine and requires no Python or Sphinx installation.
 
 ## Features
 
@@ -18,7 +18,8 @@ Navigate between requirement specifications (in markdown) and their coverage tag
 
 The extension indexes your workspace on activation:
 
-- **Specification files** (`*.md`): Scans for requirement IDs in backticks (`` `req~name~1` ``) and parses their `Needs:`, `Covers:`, and `Depends:` metadata.
+- **OVFT specification files** (`*.md`): Scans for requirement IDs in backticks (`` `req~name~1` ``) and parses their `Needs:`, `Covers:`, and `Depends:` metadata.
+- **Sphinx-Needs files** (`*.rst`, MyST `*.md`, local `needs.json`): Indexes standard/custom need directives, original IDs, links, `needextend`, and local `needimport` through the shared Rust core.
 - **Source files** (`*.rs`, `*.java`, `*.py`, `*.ts`, etc.): Scans for coverage tags in two formats:
   - Full tag: `[impl->dsn~validate-request~1]`
   - Short tag: `[[req~login~1:impl]]`
@@ -49,6 +50,21 @@ Examples: `req~user-auth~1`, `dsn~login-module~2`, `impl~validate~1`
 ```
 [[req~login~1:impl]]
 ```
+
+## Sphinx-Needs
+
+```rst
+.. req:: Validate credentials
+   :id: REQ_LOGIN
+   :status: approved
+   :needs: impl
+
+   The system shall validate user credentials.
+```
+
+Hover `REQ_LOGIN`, use **Follow Requirement**, **Find Coverage**, or open **OVFT: Show Trace Report**. Source tags can use the Sphinx ID directly: `// [impl->REQ_LOGIN]`. MyST `{req}`/`{need:req}` fences and local `needs.json`/`needimport` documents follow the same workflow.
+
+Set `sphinx_types` and `sphinx_link_types` in `.ovft.toml` for project-specific directive and link names. The extension reports trace defects and renders the OVFT report; Python/Jinja dynamic functions and Sphinx presentation directives are not executed.
 
 ## Configuration
 

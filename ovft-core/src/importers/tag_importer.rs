@@ -32,7 +32,7 @@ impl TagImporter {
             ).unwrap(),
             // Alias tag format: [artifact_type->ALIAS] where ALIAS contains no '~'
             alias_tag_regex: Regex::new(
-                r"\[\s*([a-zA-Z]+)(?:~([a-zA-Z0-9._-]+)~(\d+))?\s*->\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*\]"
+                r"\[\s*([a-zA-Z]+)(?:~([a-zA-Z0-9._-]+)~(\d+))?\s*->\s*([A-Za-z0-9][A-Za-z0-9._:-]*)\s*\]"
             ).unwrap(),
         }
     }

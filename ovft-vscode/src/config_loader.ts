@@ -11,6 +11,8 @@ export interface OvftConfig {
   source_patterns: string[];
   exclude_patterns: string[];
   artifact_types: string[];
+  sphinx_types: string[];
+  sphinx_link_types: string[];
   verbose: boolean;
   output_dir: string;
 }
@@ -23,10 +25,18 @@ const DEFAULT_CONFIG: OvftConfig = {
     "*.py", "*.js", "*.ts", "*.go", "*.rb", "*.php", "*.sh", "*.sql",
   ],
   exclude_patterns: [
-    "target/**", "node_modules/**", ".git/**", "*.tmp", "*.bak",
+    "target/**", "node_modules/**", ".git/**", "_build/**", "*.tmp", "*.bak",
   ],
   artifact_types: [
     "feat", "req", "arch", "dsn", "impl", "utest", "itest", "stest", "uman", "oman",
+  ],
+  sphinx_types: [
+    "req", "requirement", "spec", "impl", "implementation", "test", "need",
+    "feat", "feature", "story", "arch", "dsn", "utest", "itest", "stest",
+  ],
+  sphinx_link_types: [
+    "links", "blocks", "depends", "parent_needs", "tests", "verifies",
+    "implements", "covers", "satisfies",
   ],
   verbose: false,
   output_dir: "target",
@@ -116,6 +126,8 @@ export async function loadOvftConfig(): Promise<OvftConfig> {
         source_patterns: asStringArray(parsed.source_patterns) ?? DEFAULT_CONFIG.source_patterns,
         exclude_patterns: asStringArray(parsed.exclude_patterns) ?? DEFAULT_CONFIG.exclude_patterns,
         artifact_types: asStringArray(parsed.artifact_types) ?? DEFAULT_CONFIG.artifact_types,
+        sphinx_types: asStringArray(parsed.sphinx_types) ?? DEFAULT_CONFIG.sphinx_types,
+        sphinx_link_types: asStringArray(parsed.sphinx_link_types) ?? DEFAULT_CONFIG.sphinx_link_types,
         verbose: typeof parsed.verbose === "boolean" ? parsed.verbose : DEFAULT_CONFIG.verbose,
         output_dir: typeof parsed.output_dir === "string" ? parsed.output_dir : DEFAULT_CONFIG.output_dir,
       };
@@ -153,7 +165,7 @@ export function buildSourceGlobs(config: OvftConfig): string[] {
  * Convert spec_dirs into glob patterns for markdown files.
  */
 export function buildSpecGlobs(config: OvftConfig): string[] {
-  return config.spec_dirs.map((dir) => `${dir}/**/*.md`);
+  return config.spec_dirs.map((dir) => `${dir}/**/*.{md,markdown,rst,json}`);
 }
 
 /**

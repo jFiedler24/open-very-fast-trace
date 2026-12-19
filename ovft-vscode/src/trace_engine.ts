@@ -8,7 +8,7 @@
  */
 
 import * as vscode from "vscode";
-import { loadOvftConfig, buildSourceGlobs, buildSpecGlobs, buildExcludeGlob } from "./config_loader";
+import { loadOvftConfig, buildSourceGlobs, buildSpecGlobs, buildExcludeGlob, OvftConfig } from "./config_loader";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const wasm = require("../pkg/ovft_wasm");
@@ -87,6 +87,7 @@ export class TraceEngine {
   private async collectFiles(): Promise<{
     specFiles: { path: string; content: string }[];
     sourceFiles: { path: string; content: string }[];
+    config: OvftConfig;
   }> {
     const ovftConfig = await loadOvftConfig();
     const specPatterns = buildSpecGlobs(ovftConfig);
@@ -126,19 +127,21 @@ export class TraceEngine {
       }
     }
 
-    return { specFiles, sourceFiles };
+    return { specFiles, sourceFiles, config: ovftConfig };
   }
 
   /**
    * Run a full trace analysis by reading all workspace files and passing
    * them through the WASM core.
    */
+  // [impl->req~sphinx-needs-editor-workflow~1]
   async runTrace(): Promise<TraceResult> {
-    const { specFiles, sourceFiles } = await this.collectFiles();
+    const { specFiles, sourceFiles, config } = await this.collectFiles();
 
-    const result: TraceResult = wasm.trace_from_contents(
+    const result: TraceResult = wasm.trace_from_contents_with_config(
       JSON.stringify(specFiles),
-      JSON.stringify(sourceFiles)
+      JSON.stringify(sourceFiles),
+      JSON.stringify(config)
     );
 
     this._result = result;
@@ -151,10 +154,11 @@ export class TraceEngine {
    * running a full trace-and-render pass through the WASM core.
    */
   async renderHtmlReportFromWorkspace(): Promise<string> {
-    const { specFiles, sourceFiles } = await this.collectFiles();
-    return wasm.trace_and_render_html(
+    const { specFiles, sourceFiles, config } = await this.collectFiles();
+    return wasm.trace_and_render_html_with_config(
       JSON.stringify(specFiles),
-      JSON.stringify(sourceFiles)
+      JSON.stringify(sourceFiles),
+      JSON.stringify(config)
     );
   }
 
@@ -162,7 +166,12 @@ export class TraceEngine {
    * Find an item by its ID string (e.g. "req~name~1").
    */
   findItem(id: string): TraceLinkedItem | undefined {
-    return this._result?.items.find((i) => i.id === id);
+    const normalized = id.toLowerCase();
+    return this._result?.items.find((item) =>
+      item.id === id ||
+      item.name.toLowerCase() === normalized ||
+      item.aliases.some((alias) => alias.toLowerCase() === normalized)
+    );
   }
 
   /**
@@ -203,9 +212,11 @@ export class TraceEngine {
       }
     };
 
-    walk(startId);
+    const start = this.findItem(startId);
+    if (!start) return [];
+    walk(start.id);
     // Remove the start item itself from results
-    return result.filter((i) => i.id !== startId);
+    return result.filter((i) => i.id !== start.id);
   }
 
   dispose(): void {

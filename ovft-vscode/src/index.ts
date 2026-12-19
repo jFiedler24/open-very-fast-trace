@@ -24,7 +24,7 @@ export interface RequirementId {
 }
 
 export function reqIdToString(id: RequirementId): string {
-  return `${id.artifactType}~${id.name}~${id.revision}`;
+  return id.artifactType ? `${id.artifactType}~${id.name}~${id.revision}` : id.name;
 }
 
 export function parseReqId(raw: string): RequirementId | undefined {
@@ -74,6 +74,62 @@ const SHORT_TAG_RE =
 // Bare ID reference (without backticks) — used in Covers/Depends lists
 const BARE_ID_RE = /([a-zA-Z]+)~([a-zA-Z0-9._-]+)~(\d+)/g;
 
+// Alias tags resolve raw Sphinx IDs, including namespaced IDs.
+const ALIAS_TAG_RE =
+  /\[\s*([a-zA-Z]+)(?:~([a-zA-Z0-9._-]+)~(\d+))?\s*->\s*([A-Za-z0-9][A-Za-z0-9._:-]*)\s*\]/g;
+
+const SPHINX_LINK_OPTIONS = new Set([
+  "links", "blocks", "depends", "parent_needs", "tests", "verifies",
+  "implements", "covers", "satisfies",
+]);
+
+function sphinxId(raw: string): RequirementId {
+  return { artifactType: "", name: raw, revision: 0 };
+}
+
+// [impl->req~sphinx-needs-editor-workflow~1]
+function detectSphinxIdsOnLine(document: vscode.TextDocument, lineNumber: number): DetectedItem[] {
+  const line = document.lineAt(lineNumber).text;
+  const detected: DetectedItem[] = [];
+  const add = (raw: string, start: number, end: number, isTag = false) => {
+    detected.push({
+      id: sphinxId(raw),
+      isTag,
+      range: new vscode.Range(lineNumber, start, lineNumber, end),
+    });
+  };
+
+  const idOption = /:id:\s*([A-Za-z0-9][A-Za-z0-9._:-]*)/g;
+  let match: RegExpExecArray | null;
+  while ((match = idOption.exec(line)) !== null) {
+    const start = match.index + match[0].lastIndexOf(match[1]);
+    add(match[1], start, start + match[1].length);
+  }
+
+  const needRole = /(?::need:|\{need\})`\s*([A-Za-z0-9][A-Za-z0-9._:-]*)[^`]*`/g;
+  while ((match = needRole.exec(line)) !== null) {
+    const start = match.index + match[0].indexOf(match[1]);
+    add(match[1], start, start + match[1].length);
+  }
+
+  const option = /^\s*:([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(line);
+  if (option) {
+    const name = option[1].toLowerCase();
+    if (SPHINX_LINK_OPTIONS.has(name) || name.endsWith("_needs") || name.endsWith("_links")) {
+      let searchFrom = line.indexOf(option[2]);
+      for (const part of option[2].split(/[,;]/)) {
+        const raw = part.trim().replace(/^<|>$/g, "").split("[")[0].trim();
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(raw)) continue;
+        const start = line.indexOf(raw, searchFrom);
+        if (start < 0) continue;
+        add(raw, start, start + raw.length);
+        searchFrom = start + raw.length;
+      }
+    }
+  }
+  return detected;
+}
+
 // ---------------------------------------------------------------------------
 // Workspace index — populated from WASM TraceResult
 // ---------------------------------------------------------------------------
@@ -85,6 +141,7 @@ export class RequirementIndex {
   /** covered ID string → tag locations */
   tags = new Map<string, TagLocation[]>();
 
+  private aliases = new Map<string, string>();
   private disposables: vscode.Disposable[] = [];
   private watcher: vscode.FileSystemWatcher | undefined;
   private debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -102,6 +159,15 @@ export class RequirementIndex {
   populateFromTrace(result: TraceResult): void {
     this.specs.clear();
     this.tags.clear();
+    this.aliases.clear();
+
+    for (const item of result.items) {
+      this.aliases.set(item.id.toLowerCase(), item.id);
+      this.aliases.set(item.name.toLowerCase(), item.id);
+      for (const alias of item.aliases) {
+        this.aliases.set(alias.toLowerCase(), item.id);
+      }
+    }
 
     for (const item of result.items) {
       if (!item.file_path || item.line == null) continue;
@@ -109,7 +175,7 @@ export class RequirementIndex {
       const uri = vscode.Uri.file(item.file_path);
       const line = item.line - 1; // Rust is 1-based, VS Code is 0-based
 
-      const isSpec = /\.(md|markdown)$/i.test(item.file_path);
+      const isSpec = /\.(md|markdown|rst|json)$/i.test(item.file_path);
 
       if (isSpec) {
         const id = parseReqId(item.id);
@@ -177,12 +243,17 @@ export class RequirementIndex {
   // Queries
   // -----------------------------------------------------------------------
 
+  private canonicalKey(id: RequirementId): string {
+    const raw = reqIdToString(id);
+    return this.aliases.get(raw.toLowerCase()) ?? raw;
+  }
+
   findSpec(id: RequirementId): SpecLocation[] {
-    return this.specs.get(reqIdToString(id)) ?? [];
+    return this.specs.get(this.canonicalKey(id)) ?? [];
   }
 
   findCoverageTags(id: RequirementId): TagLocation[] {
-    return this.tags.get(reqIdToString(id)) ?? [];
+    return this.tags.get(this.canonicalKey(id)) ?? [];
   }
 
   findRelated(id: RequirementId): { specs: SpecLocation[]; tags: TagLocation[] } {
@@ -245,6 +316,20 @@ export function detectAtPosition(
     }
   }
 
+  // Try an alias-target coverage tag
+  ALIAS_TAG_RE.lastIndex = 0;
+  while ((m = ALIAS_TAG_RE.exec(line)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (position.character >= start && position.character <= end) {
+      return {
+        id: sphinxId(m[4]),
+        isTag: true,
+        range: new vscode.Range(position.line, start, position.line, end),
+      };
+    }
+  }
+
   // Try backtick-wrapped spec ID
   SPEC_ID_RE.lastIndex = 0;
   while ((m = SPEC_ID_RE.exec(line)) !== null) {
@@ -270,6 +355,12 @@ export function detectAtPosition(
         isTag: false,
         range: new vscode.Range(position.line, start, position.line, end),
       };
+    }
+  }
+
+  for (const item of detectSphinxIdsOnLine(document, position.line)) {
+    if (position.character >= item.range.start.character && position.character <= item.range.end.character) {
+      return item;
     }
   }
 
@@ -310,6 +401,11 @@ export function detectAllOnLine(
     add({ artifactType: m[1], name: m[2], revision: parseInt(m[3], 10) }, true, m.index, m.index + m[0].length);
   }
 
+  ALIAS_TAG_RE.lastIndex = 0;
+  while ((m = ALIAS_TAG_RE.exec(line)) !== null) {
+    add(sphinxId(m[4]), true, m.index, m.index + m[0].length);
+  }
+
   SPEC_ID_RE.lastIndex = 0;
   while ((m = SPEC_ID_RE.exec(line)) !== null) {
     add({ artifactType: m[1], name: m[2], revision: parseInt(m[3], 10) }, false, m.index, m.index + m[0].length);
@@ -319,6 +415,10 @@ export function detectAllOnLine(
   BARE_ID_RE.lastIndex = 0;
   while ((m = BARE_ID_RE.exec(line)) !== null) {
     add({ artifactType: m[1], name: m[2], revision: parseInt(m[3], 10) }, false, m.index, m.index + m[0].length);
+  }
+
+  for (const item of detectSphinxIdsOnLine(document, lineNumber)) {
+    add(item.id, item.isTag, item.range.start.character, item.range.end.character);
   }
 
   return items;

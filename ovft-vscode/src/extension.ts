@@ -131,7 +131,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.languages.registerCodeLensProvider(ALL_LANGUAGES, new OvftCodeLensProvider(index, traceEngine)),
     vscode.languages.registerDocumentHighlightProvider(ALL_LANGUAGES, new OvftDocumentHighlightProvider(index)),
     vscode.languages.registerHoverProvider(ALL_LANGUAGES, new OvftHoverProvider(index, traceEngine)),
-    vscode.languages.registerDocumentLinkProvider({ scheme: "file", pattern: "**/*.{md,markdown}" }, new OvftNeedsLinkProvider(traceEngine))
+    vscode.languages.registerDocumentLinkProvider({ scheme: "file", pattern: "**/*.{md,markdown,rst}" }, new OvftNeedsLinkProvider(traceEngine))
   );
 
   // Needs coverage decorations (green underline = covered, wavy orange = uncovered)
