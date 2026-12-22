@@ -6,7 +6,15 @@
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/jFiedler24/open-very-fast-trace)](https://github.com/jFiedler24/open-very-fast-trace/releases)
 
-**A Rust-native requirements tracing solution inspired by and compatible with [OpenFastTrace](https://github.com/itsallcode/openfasttrace).**
+**A Rust-native requirements tracing solution inspired by and compatible with [OpenFastTrace](https://github.com/itsallcode/openfasttrace) — built for engineers and as persistent, verified memory for AI coding agents.**
+
+## 🎬 **OVFT in VS Code — Feature Highlights & Memory for AI**
+
+![OVFT in VS Code — Requirements Tracing and Persistent Memory for AI](docs/ovft-vscode-screencast.gif)
+
+> **Beyond traceability — requirements as memory for AI:** Chat sessions reset and prompts fade, but versioned OVFT specs (`creq → feat → req → dsn`) and source tags (`[impl->…]`, `[utest->…]`) stay in your repository. Every new AI coding session immediately inherits *why* code exists, *what* constraints must hold, and gets instant machine verification from the bundled Rust/WASM tracer and `cargo ovft --check`.
+>
+> 🎥 [Download full HD MP4 screencast (1600×900 @ 30fps)](docs/ovft-vscode-screencast.mp4) · 🧩 [VS Code Extension (`ovft-vscode/`)](ovft-vscode/README.md)
 
 ## 🙏 **Huge Thanks to OpenFastTrace!**
 
