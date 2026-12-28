@@ -11,7 +11,10 @@ fn test_oft_format_full_coverage_chain() {
 
     let config = Config::empty()
         .add_source_dir(testdata.join("src"))
-        .add_spec_dir(testdata.clone());
+        .add_spec_dir(testdata.clone())
+        .add_source_pattern("*.c")
+        .add_source_pattern("*.cpp")
+        .add_source_pattern("*.java");
 
     let tracer = Tracer::new(config);
     let result = tracer.trace().expect("OFT tracing should succeed");
@@ -56,7 +59,10 @@ fn test_oft_format_link_resolution() {
 
     let config = Config::empty()
         .add_source_dir(testdata.join("src"))
-        .add_spec_dir(testdata.clone());
+        .add_spec_dir(testdata.clone())
+        .add_source_pattern("*.c")
+        .add_source_pattern("*.cpp")
+        .add_source_pattern("*.java");
 
     let tracer = Tracer::new(config);
     let result = tracer.trace().expect("OFT tracing should succeed");

@@ -175,7 +175,9 @@ impl Default for Config {
                 "*.hpp".to_string(),
                 "*.py".to_string(),
                 "*.js".to_string(),
+                "*.jsx".to_string(),
                 "*.ts".to_string(),
+                "*.tsx".to_string(),
                 "*.go".to_string(),
                 "*.rb".to_string(),
                 "*.php".to_string(),
@@ -397,6 +399,8 @@ mod tests {
 
         assert!(config.matches_source_pattern(Path::new("src/main.rs")));
         assert!(config.matches_source_pattern(Path::new("test.java")));
+        assert!(config.matches_source_pattern(Path::new("component.jsx")));
+        assert!(config.matches_source_pattern(Path::new("component.tsx")));
         assert!(!config.matches_source_pattern(Path::new("target/debug/main")));
         assert!(!config.matches_source_pattern(Path::new("README.md")));
     }

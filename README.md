@@ -188,7 +188,9 @@ source_patterns = [
     "*.java",        # Java files
     "*.py",          # Python files
     "*.js",          # JavaScript files
+    "*.jsx",         # JavaScript JSX files
     "*.ts",          # TypeScript files
+    "*.tsx",         # TypeScript JSX files
     # Add more file extensions as needed
 ]
 

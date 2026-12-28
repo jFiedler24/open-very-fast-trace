@@ -18,7 +18,7 @@ impl Tracer {
     /// Create a new tracer with the given configuration
     pub fn new(config: Config) -> Self {
         Self {
-            tag_importer: TagImporter::new(),
+            tag_importer: TagImporter::with_config(&config),
             markdown_importer: MarkdownImporter::new(),
             sphinx_needs_importer: SphinxNeedsImporter::with_config(&config),
             config,
@@ -525,5 +525,41 @@ mod tests {
         let req_summary = result.coverage_summary.get("req").unwrap();
         assert_eq!(req_summary.total, 2);
         assert!(result.status_summary.get(&ItemStatus::Draft).unwrap().counted);
+    }
+
+    #[test]
+    // [utest->req~file-format-support~1]
+    fn trace_uses_configured_source_and_exclude_patterns() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let excluded_dir = temp_dir.path().join("excluded");
+        std::fs::create_dir(&excluded_dir).unwrap();
+        std::fs::write(
+            temp_dir.path().join("component.tsx"),
+            "// [impl->req~alias-id-resolution~1]",
+        )
+        .unwrap();
+        std::fs::write(
+            excluded_dir.join("ignored.tsx"),
+            "// [impl->req~tag-regex-parsing~1]",
+        )
+        .unwrap();
+
+        let config = Config {
+            source_dirs: vec![temp_dir.path().to_path_buf()],
+            spec_dirs: vec![],
+            source_patterns: vec!["*.tsx".to_string()],
+            exclude_patterns: vec!["**/excluded/**".to_string()],
+            ..Config::default()
+        };
+
+        let result = Tracer::new(config).trace().unwrap();
+        assert_eq!(result.items.len(), 1);
+        assert!(result.items[0]
+            .item
+            .location
+            .as_ref()
+            .unwrap()
+            .path
+            .ends_with("component.tsx"));
     }
 }

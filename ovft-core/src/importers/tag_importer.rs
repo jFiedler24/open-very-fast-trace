@@ -16,6 +16,7 @@ pub struct TagImporter {
     short_tag_regex: Regex,
     /// Regex for matching alias-target tags (e.g. impl -> ABC-1234 in brackets)
     alias_tag_regex: Regex,
+    config: Config,
 }
 
 impl TagImporter {
@@ -34,6 +35,15 @@ impl TagImporter {
             alias_tag_regex: Regex::new(
                 r"\[\s*([a-zA-Z]+)(?:~([a-zA-Z0-9._-]+)~(\d+))?\s*->\s*([A-Za-z0-9][A-Za-z0-9._:-]*)\s*\]"
             ).unwrap(),
+            config: Config::default(),
+        }
+    }
+
+    /// Create a tag importer with the given configuration
+    pub fn with_config(config: &Config) -> Self {
+        Self {
+            config: config.clone(),
+            ..Self::new()
         }
     }
 
@@ -278,9 +288,7 @@ impl TagImporter {
 
     /// Check if a file should be scanned for tags
     pub fn should_scan_file(&self, path: &Path) -> bool {
-        // Use default config for now, could be made configurable
-        let config = Config::default();
-        config.matches_source_pattern(path)
+        self.config.matches_source_pattern(path)
     }
 }
 
